@@ -352,6 +352,7 @@ function scheduleTaskPoll() {
   if (!selectedTask || !activeTaskStates.has(selectedTaskData?.state)
       || document.hidden || !$("#view-tasks").classList.contains("active")
       || !$("#login-overlay").classList.contains("hidden")) return;
+  // 定时器绑定当前请求。用户主动刷新或切换任务后，旧定时器应失效。
   const id = selectedTask;
   const request = taskDetailRequest;
   taskPollTimer = setTimeout(() => {
@@ -366,6 +367,7 @@ function renderTaskWorkflow() {
   const { nodes, active, stopped } = workflowView;
   const activeNode = nodes.find((node) => node.id === active);
   const node = nodes.find((item) => item.id === selectedReviewNode) || activeNode || nodes.at(-1);
+  // 实时更新会替换节点按钮，恢复键盘焦点以便继续操作。
   const steps = $("#workflow-steps");
   const focusedNode = steps.contains(document.activeElement) ? document.activeElement.dataset.reviewNode : null;
   const stagesHtml = reviewWorkflow.renderStages(workflowView, node.id);
@@ -395,8 +397,10 @@ async function loadTaskDetail(id) {
   if (selectedTask !== id) resetTaskDetail(id);
   try {
     const task = await api(`/v1/tasks/${encodeURIComponent(id)}`);
+    // 切换任务后可能收到此前请求的响应，只接受最后一次详情请求。
     if (request !== taskDetailRequest) return;
     $("#task-update-status").textContent = "";
+    // 相同数据跳过渲染，保留用户展开的报告内容和当前焦点。
     const snapshot = JSON.stringify(task);
     if (snapshot === taskDetailSnapshot) return;
     const previous = selectedTaskData;
@@ -421,6 +425,7 @@ async function loadTaskDetail(id) {
     $("#create-fix").classList.toggle("hidden", !(task.report && task.pull_request));
     const feedbackReady = task.state === "SUCCESS" && task.report;
     $("#feedback-panel").classList.toggle("hidden", !feedbackReady);
+    // 报告首次进入成功态时初始化反馈选项，避免后续刷新打断正在填写的反馈。
     if (feedbackReady && previous?.state !== "SUCCESS") {
       populateFeedbackFindings(task.report.findings || []);
       await loadTaskFeedback(id);
@@ -442,6 +447,7 @@ $("#workflow-steps").addEventListener("click", (event) => {
   renderTaskWorkflow();
 });
 
+// 详情按钮会随工作流重绘，在稳定的面板上处理点击并按入口取对应的数据。
 $(".report-panel").addEventListener("click", (event) => {
   const button = event.target.closest("[data-review-json]");
   if (!button || !selectedTaskData) return;
@@ -460,6 +466,7 @@ $(".report-panel").addEventListener("click", (event) => {
   const [title, data] = entries[button.dataset.reviewJson];
   if (!data) return;
   $("#review-json-title").textContent = title;
+  // 按纯文本展示 JSON，保留源码中的引号和 HTML 字符。
   $("#review-json-content").textContent = formatJson(data);
   $("#review-json-dialog").showModal();
 });

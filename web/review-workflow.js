@@ -1,5 +1,6 @@
 // 作者：LHF；创建时间：2026-11-17。将任务、协作进度和最终报告转换为可阅读的节点视图。
 const reviewWorkflow = (() => {
+  // 概览最多展示四条同类记录，节点 JSON 保留所有条目。
   const overviewLimit = 4;
   const stageLabels = {
     queue: "排队", planning: "解析变更", executing: "执行审查",
@@ -21,16 +22,20 @@ const reviewWorkflow = (() => {
   function model(task) {
     const live = task.review_progress;
     const report = task.report;
+    // 运行期间读取检查点的协作进度，报告落库后以报告中的协作结果为准。
     const data = report?.collaboration || live || {};
     const execution = report?.execution || {};
     const trace = array(task.trace);
     const stopped = task.state === "FAILED" || task.state === "CANCELLED";
+    // 任务进入失败或取消终态后，用最近的阶段轨迹定位停止的节点。
     const lastTrace = trace.findLast((event) => stageByState[event.state]);
     const phase = stopped ? lastTrace?.state || "PLANNING" : task.state;
     const roleTrace = (role, match = () => true) => array(execution.agent_traces?.[role]).filter(match);
     const assignments = array(data.assignments);
+    // 裁决使用最新的 Worker 结果。若返工覆盖了首轮输出，从单独保存的首轮记录补齐。
     const firstResults = [...array(data.worker_results).filter((result) => !result.revision_round),
       ...array(data.initial_worker_results)];
+    // 返工输出可能同时出现在 Worker 最新结果和返工记录中，按运行 ID 去重。
     const revisionResults = [...new Map([
       ...array(data.worker_results).filter((result) => result.revision_round > 0),
       ...array(data.revision_results),
@@ -38,6 +43,7 @@ const reviewWorkflow = (() => {
     const assessments = array(data.lead?.assessments);
     const revisionRequests = array(data.revision_requests ?? assessments[0]?.revision_requests);
     const decisions = array(data.critic_decisions);
+    // 优先采用运行时配置，其次查询最终报告和任务输入。空角色列表表示使用默认配置。
     const criticEnabled = data.critic_enabled ?? (Array.isArray(data.roles)
       ? data.roles.includes("critic")
       : !array(task.input?.enabled_agents).length || task.input.enabled_agents.includes("critic"));
@@ -93,6 +99,7 @@ const reviewWorkflow = (() => {
       }, delegated ? note(`${assignments.length} 项分派 · ${labelRisk(data.risk_level)}风险`)
         + renderAssignments(assignments) : note("Lead 根据扫描结果分配审查任务。"));
 
+      // 旧报告可能只保存覆盖后的结果。存在返工记录也说明该分派已结束首轮。
       const firstDone = assignments.length > 0 && assignments.every((assignment) =>
         [...firstResults, ...revisionResults].some((item) => item.assignment_id === assignment.assignment_id));
       const firstActive = active === "workers" && !stopped;
@@ -131,6 +138,7 @@ const reviewWorkflow = (() => {
       }, finalized ? note(`采纳 ${data.accepted_findings ?? array(final.accepted_finding_indices).length} 条候选问题`)
         + (final.resolution_summary ? note(final.resolution_summary) : "") : note("Lead 结合盲审意见作出最终裁决。"));
 
+      // 生成报告发生在质量门禁之后，报告落库前可据此确认门禁已结束。
       const gates = execution.gates;
       add("gate", gates || phase === "REVIEWING" ? "completed" : "pending", {
         gates, rejected_findings: execution.rejected_findings, trace: roleTrace("evidence-gate"),
