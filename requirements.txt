@@ -1,0 +1,7 @@
+# 服务依赖的版本范围覆盖存储、队列、GitHub App 签名、遥测和 Skill YAML 解析。
+psycopg[binary]>=3.1,<4
+redis>=5,<7
+PyJWT[crypto]>=2.8,<3
+opentelemetry-sdk>=1.24,<2
+opentelemetry-exporter-otlp-proto-http>=1.24,<2
+PyYAML>=5.4,<7

@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+/.venv/
+.pytest_cache/
+
+# 本地配置与数据库
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+/.idea/
+
+# 本地资料、生成产物与评测数据
+/DevMd/
+/graphify-out/
+/learn/
+/pr_diff_100.jsonl
+
